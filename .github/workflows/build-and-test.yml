@@ -18,15 +18,25 @@ jobs:
     permissions:
       contents: write
       packages: write
-    container:
-      # relies on repository name being all lower case
-      image: ghcr.io/${{ github.repository }}
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
+    # 2026-12-31 Joy Ziteng https://github.com/joyziteng
+    # "Code to write an FCIdump is needed": https://github.com/molpro/fcidump/issues/1
+    # While investigating that issue I found that this workflow has never produced a single
+    # run on GitHub (0 runs, 0 check-runs, the commit status stays «pending» forever), even
+    # though the sibling repositories that use the identical pattern (e.g. molpro/gci) run
+    # on every push. The job depends on `ghcr.io/${{ github.repository }}`, an image that
+    # `docker-publish.yml` only produces when `docker/Dockerfile` or the workflow itself
+    # changes — a chicken-and-egg that leaves the job without a container.
+    # The job now installs its toolchain on the standard `ubuntu-latest` runner instead,
+    # so it no longer depends on an image that may or may not exist.
+    # The `docker/Dockerfile` image is still used by the GitLab CI (`.gitlab-ci.yml`).
 
     steps:
     - uses: actions/checkout@v3
+
+    - name: Install the toolchain
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y cmake g++ gfortran doxygen graphviz
 
     - name: Check existence of build configuration file
       id: check_configuration
