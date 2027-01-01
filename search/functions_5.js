@@ -1,6 +1,4 @@
 var searchData=
 [
-  ['orbital_5fnumber_0',['orbital_number',['../classmolpro_1_1FCIdump.html#afb8930889b7d739c05e9b11eb5a7536a',1,'molpro::FCIdump']]],
-  ['orbital_5foffset_1',['orbital_offset',['../classmolpro_1_1FCIdump.html#af1f14b8f27dc9a9ed42050d0db404fa7',1,'molpro::FCIdump']]],
-  ['orbital_5fsymmetry_2',['orbital_symmetry',['../classmolpro_1_1FCIdump.html#a57fcff96e4520ff55255f8a68ec2c91f',1,'molpro::FCIdump']]]
+  ['parameter_0',['parameter',['../classmolpro_1_1FCIdump.html#a5c709bfa1bfe9f4ae00ca235f6aa6168',1,'molpro::FCIdump::parameter(const std::string &amp;key, const std::vector&lt; int &gt; &amp;def=std::vector&lt; int &gt;(1, 0)) const'],['../classmolpro_1_1FCIdump.html#a911a09e69592b95944ef02bd37ac07d4',1,'molpro::FCIdump::parameter(const std::string &amp;key, const std::vector&lt; double &gt; &amp;def) const'],['../classmolpro_1_1FCIdump.html#a1021313be9208143d93b4cb9b854a12d',1,'molpro::FCIdump::parameter(const std::string &amp;key, const std::vector&lt; std::string &gt; &amp;def) const']]]
 ];

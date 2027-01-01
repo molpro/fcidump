@@ -40,8 +40,8 @@
       <type>void</type>
       <name>FCIdumpParameterS</name>
       <anchorfile>FCIdump_8cpp.html</anchorfile>
-      <anchor>a2a9df052eb095f1891554601ef33e42c</anchor>
-      <arglist>(const char *key, char *value)</arglist>
+      <anchor>a8d7d61b0860dba3598f41c9f336322f8</anchor>
+      <arglist>(const char *key, char *value, int n)</arglist>
     </member>
     <member kind="function">
       <type>void</type>
@@ -131,8 +131,8 @@
       <type>void</type>
       <name>FCIdumpParameterS</name>
       <anchorfile>FCIdump_8h.html</anchorfile>
-      <anchor>a2a9df052eb095f1891554601ef33e42c</anchor>
-      <arglist>(const char *key, char *value)</arglist>
+      <anchor>a8d7d61b0860dba3598f41c9f336322f8</anchor>
+      <arglist>(const char *key, char *value, int n)</arglist>
     </member>
     <member kind="function">
       <type>void</type>
@@ -355,13 +355,6 @@
       <arglist>()</arglist>
     </member>
     <member kind="function">
-      <type></type>
-      <name>FCIdump</name>
-      <anchorfile>classmolpro_1_1FCIdump.html</anchorfile>
-      <anchor>a64ec7b6346444ee8e4d48fec0eef93e5</anchor>
-      <arglist>(std::vector&lt; char &gt; bytestream)</arglist>
-    </member>
-    <member kind="function">
       <type>std::vector&lt; int &gt;</type>
       <name>parameter</name>
       <anchorfile>classmolpro_1_1FCIdump.html</anchorfile>
@@ -430,13 +423,6 @@
       <anchorfile>classmolpro_1_1FCIdump.html</anchorfile>
       <anchor>af9565f5c9bd403dc6d8e5bc7623deb5c</anchor>
       <arglist>() const</arglist>
-    </member>
-    <member kind="function">
-      <type>std::vector&lt; char &gt;</type>
-      <name>bytestream</name>
-      <anchorfile>classmolpro_1_1FCIdump.html</anchorfile>
-      <anchor>a72fa9aa51c4bd9cb6e22f13fbda32075</anchor>
-      <arglist>(bool integrals=true) const</arglist>
     </member>
     <member kind="function">
       <type>bool</type>
@@ -593,8 +579,8 @@
       <type>subroutine</type>
       <name>fcidumpparameters</name>
       <anchorfile>interfacefcidumpf_1_1fcidumpparameters.html</anchorfile>
-      <anchor>a72a5dfc0965339defa54d8e47fff6f84</anchor>
-      <arglist>(key, values)</arglist>
+      <anchor>a030dc51849c9e84131d6f7d2cec7e32f</anchor>
+      <arglist>(key, values, n)</arglist>
     </member>
   </compound>
   <compound kind="interface">

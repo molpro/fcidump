@@ -1,5 +1,5 @@
 var searchData=
 [
-  ['data_0',['data',['../classmolpro_1_1FCIdump.html#acafc1329e0a2deb4ebe6423f88beba34',1,'molpro::FCIdump']]],
-  ['dump_1',['dump',['../FCIdump_8cpp.html#a2643fd2f8c8bc668d6403dbaeb6dd424',1,'FCIdump.cpp']]]
+  ['endoffile_0',['endOfFile',['../classmolpro_1_1FCIdump.html#a14490737c137e3b2ddcbfa89702fa3b2a318ec08343cac0c225bc862025f51326',1,'molpro::FCIdump']]],
+  ['endofrecord_1',['endOfRecord',['../classmolpro_1_1FCIdump.html#a14490737c137e3b2ddcbfa89702fa3b2a14b17af47cbb7dd9318d0523473d6213',1,'molpro::FCIdump']]]
 ];
