@@ -18,15 +18,14 @@ jobs:
     permissions:
       contents: write
       packages: write
-    container:
-      # relies on repository name being all lower case
-      image: ghcr.io/${{ github.repository }}
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
 
     steps:
     - uses: actions/checkout@v3
+
+    - name: Install the toolchain
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y cmake g++ gfortran doxygen graphviz
 
     - name: Check existence of build configuration file
       id: check_configuration

@@ -3,6 +3,7 @@
 #include <type_traits>
 #include <vector>
 #include <cstdio>
+#include <fstream>
 
 #include "molpro/FCIdump.h"
 
@@ -100,4 +101,56 @@ TEST(testFCIdump, basic) {
       ASSERT_EQ(type, molpro::FCIdump::endOfFile);
     }
   }
+}
+
+TEST(testFCIdump, pureWrite) {
+  using ::testing::Pointwise;
+  using ::testing::Eq;
+  using ::testing::DoubleNear;
+  std::string dumpname("testFCIdumpPureWrite.fcidump");
+  std::vector<int> symmetries{1, 1, 2, 1, 2};
+  std::vector<std::vector<int> > integrals;
+  integrals.push_back({1, 1, 3, 3});
+  integrals.push_back({2, 1, 5, 3});
+  integrals.push_back({3, 1, 5, 1});
+  integrals.push_back({1, 3, 5, 1});
+  integrals.push_back({1, 3, 1, 5});
+  integrals.push_back({1, 1, 0, 0});
+  {
+    remove(dumpname.c_str());
+    ASSERT_FALSE(std::ifstream(dumpname.c_str()).good())
+      << "precondition: the dump file must not exist before the pure write";
+    // Default construction (empty file name, old = false) — the pure-write entry point.
+    molpro::FCIdump dump;
+    dump.addParameter("NORB", int(symmetries.size()));
+    dump.addParameter("NELEC", 2);
+    dump.addParameter("ISYM", 1);
+    dump.addParameter("ORBSYM", symmetries);
+    ASSERT_TRUE(dump.write(dumpname));
+    for (const auto& labels : integrals)
+      dump.writeIntegral(labels[0],
+                         labels[1],
+                         labels[2],
+                         labels[3],
+                         testvalue(labels[0], labels[1], labels[2], labels[3]));
+  }
+  {
+    molpro::FCIdump dump(dumpname, true);
+    ASSERT_THAT(dump.parameter("ORBSYM"), Pointwise(Eq(), symmetries));
+    ASSERT_THAT(dump.parameter("NELEC"), Pointwise(Eq(), std::vector<int>{2}));
+    {
+      double value;
+      int i, j, k, l;
+      dump.rewind();
+      for (const auto& labels : integrals) {
+        auto type = dump.nextIntegral(i, j, k, l, value);
+        ASSERT_NE(type, molpro::FCIdump::endOfFile);
+        ASSERT_THAT(value, DoubleNear(testvalue(labels[0], labels[1], labels[2], labels[3]), 1e-12));
+        ASSERT_THAT(std::vector<int>({i, j, k, l}), Pointwise(Eq(), labels));
+      }
+      auto type = dump.nextIntegral(i, j, k, l, value);
+      ASSERT_EQ(type, molpro::FCIdump::endOfFile);
+    }
+  }
+  remove(dumpname.c_str());
 }
