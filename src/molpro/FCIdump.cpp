@@ -59,10 +59,6 @@ molpro::FCIdump::FCIdump(std::string filename, bool old)
 //  XOUT <<"namelistData=" <<namelistData <<std::endl;
 }
 
-molpro::FCIdump::FCIdump(std::vector<char> bytestream) {
-  throw std::logic_error("Unimplemented function");
-}
-
 molpro::FCIdump::~FCIdump() {
   if (outputStream.is_open()) outputStream.close();
 }
@@ -273,32 +269,6 @@ bool molpro::FCIdump::write(std::string filename, fileType type, bool integrals)
     outputStream.open(target.c_str(), std::ios::app); // ready for further writeIntegral() calls
   }
   return outputStream.good();
-}
-
-#include <stdint.h>
-std::vector<char> molpro::FCIdump::bytestream(bool integrals) const {
-  std::vector<char> result;
-  for (std::string::const_iterator s = namelistData.begin(); s != namelistData.end(); s++)
-    result.push_back(*s);
-  if (integrals) {
-    rewind();
-    int i, j, k, l;
-    union {
-      struct {
-        int16_t labels[4];
-        double value;
-      } s = {{0, 0, 0, 0}};
-      char buf[16];
-    } u;
-    while (nextIntegral(i, j, k, l, u.s.value) != endOfFile) {
-      u.s.labels[0] = i;
-      u.s.labels[1] = j;
-      u.s.labels[2] = k;
-      u.s.labels[3] = l;
-    }
-    for (i = 0; i < 16; i++) result.push_back(u.buf[i]);
-  }
-  return result;
 }
 
 void molpro::FCIdump::writeIntegral(int i, int j, int k, int l, double value) const {

@@ -36,12 +36,6 @@ class FCIdump {
   ~FCIdump();
 
   /*!
-     * \brief Construct FCIdump object from bytestream
-     * \param bytestream The serialised representation
-     */
-  FCIdump(std::vector<char> bytestream);
-
-  /*!
      * \brief Obtain an integer namelist parameter from the FCIDUMP data.
      * \param key The name of the parameter
      * \param def Default value if the parameter is not found.
@@ -117,13 +111,6 @@ class FCIdump {
   typedef enum {
     FileFormatted ///< formatted ASCII file
   } fileType;
-
-  /*!
-   * \brief Serialise the object to a stream of bytes
-   * \param integrals If true, write out the integrals as well as the headers
-   * \return the serialised representation of the object
-   */
-  std::vector<char> bytestream(bool integrals = true) const;
 
   /*!
    * \brief Write the object to an external file
