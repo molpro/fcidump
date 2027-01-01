@@ -283,3 +283,51 @@ TEST(testFCIdumpWrite, rewindBeforeEnd) {
   EXPECT_EQ(countIntegrals(dump), 2);
   std::remove(name.c_str());
 }
+
+TEST(testFCIdumpRead, cStringParameter) {
+  FCIdumpInitialise("");
+  FCIdumpAddParameterS("TITLE", "water");
+  char value[16] = "default";
+  FCIdumpParameterS("TITLE", value, sizeof(value));
+  EXPECT_STREQ(value, "water");
+  char missing[16] = "default";
+  FCIdumpParameterS("ABSENT", missing, sizeof(missing));
+  EXPECT_STREQ(missing, "default");
+  char truncated[4] = "abc";
+  FCIdumpParameterS("TITLE", truncated, sizeof(truncated));
+  EXPECT_STREQ(truncated, "wat");
+}
+
+TEST(testFCIdumpRead, nextIntegralWithoutRewind) {
+  std::string name("testFCIdump_norewind.fcidump");
+  makeDump(name);
+  molpro::FCIdump dump(name, true);
+  int i, j, k, l;
+  double value = 0;
+  EXPECT_EQ(dump.nextIntegral(i, j, k, l, value), molpro::FCIdump::I2aa);
+  EXPECT_EQ(value, 0.5);
+  std::remove(name.c_str());
+}
+
+TEST(testFCIdumpRead, orbitalsWithoutRewind) {
+  std::string name("testFCIdump_orbitals.fcidump");
+  makeDump(name);
+  EXPECT_EQ(molpro::FCIdump(name, true).orbital_symmetry(2), 0);
+  EXPECT_EQ(molpro::FCIdump(name, true).orbital_offset(2), 1);
+  EXPECT_EQ(molpro::FCIdump(name, true).orbital_number(0, 1), 2);
+  std::remove(name.c_str());
+}
+
+TEST(testFCIdumpRead, lowercaseHeader) {
+  std::string name("testFCIdump_lowercase.fcidump");
+  std::ofstream(name.c_str()) << "&fci norb=2, orbsym=1,2, title=Water,\n &end\n 1.0 1 1 0 0\n";
+  molpro::FCIdump dump(name, true);
+  EXPECT_EQ(dump.parameter("NORB"), std::vector<int>{2});
+  EXPECT_EQ(dump.parameter("ORBSYM"), (std::vector<int>{1, 2}));
+  EXPECT_EQ(dump.parameter("TITLE", std::vector<std::string>{}), std::vector<std::string>{"Water"});
+  EXPECT_EQ(countIntegrals(dump), 1);
+  dump.addParameter("NORB", 3);
+  EXPECT_EQ(dump.data().find("norb"), std::string::npos);
+  EXPECT_EQ(dump.parameter("norb"), std::vector<int>{3});
+  std::remove(name.c_str());
+}

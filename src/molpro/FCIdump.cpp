@@ -6,6 +6,7 @@
 #endif
 #endif
 #include "molpro/FCIdump.h"
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <iomanip>
@@ -23,6 +24,19 @@ extern std::ostream& XOUT;
 #define XOUT std::cout
 #endif
 
+// namelist keys and terminators are case-insensitive
+static std::string upper(std::string s) {
+  for (auto& c : s) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+  return s;
+}
+
+static bool endOfNamelist(const std::string& word) { return word == "/" || upper(word) == "&END"; }
+
+// position of ",key=" in the namelist
+static size_t findKey(const std::string& namelist, const std::string& key) {
+  return upper(namelist).find(upper("," + key + "="));
+}
+
 molpro::FCIdump::FCIdump(std::string filename, bool old)
     : _fileName(std::move(filename)), namelistData(",") {
   if (_fileName.empty()) return;
@@ -38,15 +52,11 @@ molpro::FCIdump::FCIdump(std::string filename, bool old)
     std::string ss;
     s >> ss;
     namelistData = ","; // forget the first word of namelist
-    while (s >> ss && ss != "&END" && ss != "/")
+    while (s >> ss && !endOfNamelist(ss))
       namelistData.append(ss);
   }
   namelistData.append(",DUMMY_KEY=,"); // dummy entry at end to simplify parsing
 //  XOUT <<"namelistData=" <<namelistData <<std::endl;
-}
-
-molpro::FCIdump::FCIdump(std::vector<char> bytestream) {
-  throw std::logic_error("Unimplemented function");
 }
 
 molpro::FCIdump::~FCIdump() {
@@ -88,7 +98,7 @@ std::vector<double> molpro::FCIdump::parameter(const std::string& key,
 std::vector<std::string> molpro::FCIdump::parameter(const std::string& key,
                                                     const std::vector<std::string>& def) const { // dirty sucking in from FCIDUMP namelist
   std::vector<std::string> answer;
-  size_t pos = namelistData.find("," + key + "=");
+  size_t pos = findKey(namelistData, key);
   if (pos == std::string::npos) return def;
   pos = namelistData.find('=', pos) + 1;
   size_t pose = namelistData.find('=', pos);
@@ -105,12 +115,12 @@ std::vector<std::string> molpro::FCIdump::parameter(const std::string& key,
 void molpro::FCIdump::addParameter(const std::string& key, const std::vector<std::string>& values) {
 //  XOUT << "molpro::FCIdump::addParameter namelistData originally "<<namelistData<<std::endl;
   // remove any existing values
-  const std::string marker = "," + key + "=";
+  const size_t length = key.size() + 2; // of ",key="
   size_t start;
-  while ((start = namelistData.find(marker)) != std::string::npos) {
-    size_t end = namelistData.find('=', start + marker.size());
+  while ((start = findKey(namelistData, key)) != std::string::npos) {
+    size_t end = namelistData.find('=', start + length);
     end = (end == std::string::npos) ? namelistData.size() : namelistData.rfind(',', end) + 1;
-    if (end < start + marker.size()) end = start + marker.size();
+    if (end < start + length) end = start + length;
     namelistData.erase(start + 1, end - start - 1);
   }
   if (values.empty()) return;
@@ -153,7 +163,7 @@ void molpro::FCIdump::rewind() const {
   stream.clear();
   stream.open(_fileName.c_str());
   std::string ss;
-  while (stream >> ss && ss != "&END" && ss != "/");
+  while (stream >> ss && !endOfNamelist(ss));
   uhf = parameter("IUHF").at(0) != 0;
   orbital_numbers.clear();
   orbital_numbers.resize(8);
@@ -261,37 +271,12 @@ bool molpro::FCIdump::write(std::string filename, fileType type, bool integrals)
   return outputStream.good();
 }
 
-#include <stdint.h>
-std::vector<char> molpro::FCIdump::bytestream(bool integrals) const {
-  std::vector<char> result;
-  for (std::string::const_iterator s = namelistData.begin(); s != namelistData.end(); s++)
-    result.push_back(*s);
-  if (integrals) {
-    rewind();
-    int i, j, k, l;
-    union {
-      struct {
-        int16_t labels[4];
-        double value;
-      } s = {{0, 0, 0, 0}};
-      char buf[16];
-    } u;
-    while (nextIntegral(i, j, k, l, u.s.value) != endOfFile) {
-      u.s.labels[0] = i;
-      u.s.labels[1] = j;
-      u.s.labels[2] = k;
-      u.s.labels[3] = l;
-    }
-    for (i = 0; i < 16; i++) result.push_back(u.buf[i]);
-  }
-  return result;
-}
-
 void molpro::FCIdump::writeIntegral(int i, int j, int k, int l, double value) const {
   outputStream << value << " " << i << " " << j << " " << k << " " << l << std::endl;
 }
 
 molpro::FCIdump::integralType molpro::FCIdump::nextIntegral(int& i, int& j, int& k, int& l, double& value) const {
+  if (states.empty()) rewind(); // not yet positioned
   integralType result = *currentState;
   if (stream >> value) {
     stream >> i;
@@ -369,14 +354,11 @@ void FCIdumpInitialise(const char* filename) {
 }
 
 #include <cstring>
-void FCIdumpParameterS(const char* key, char* value) {
-  std::vector<std::string> vals(1);
-  vals[0] = value;
-  vals = dump->parameter(std::string(key), vals);
-  if (!vals.empty()){
-    value = (char*) malloc(vals[0].size()+1);
-    strcpy (value,vals[0].c_str());
-  }
+void FCIdumpParameterS(const char* key, char* value, int n) {
+  const auto vals = dump->parameter(std::string(key), std::vector<std::string>());
+  if (vals.empty() || n < 1) return;
+  std::strncpy(value, vals[0].c_str(), n - 1);
+  value[n - 1] = '\0';
 }
 
 void FCIdumpParameterI(const char* key, int* values, int n) {
