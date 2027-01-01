@@ -234,6 +234,9 @@ class FCIdump {
   }
 
  private:
+  // set a parameter from values already in namelist form
+  void setParameter(const std::string& key, const std::vector<std::string>& values);
+
   std::string _fileName;
   std::string namelistData;
   mutable std::ifstream stream;
