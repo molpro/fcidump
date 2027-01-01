@@ -103,12 +103,6 @@ TEST(testFCIdump, basic) {
   }
 }
 
-// 2026-12-31 Joy Ziteng https://github.com/joyziteng
-// "Code to write an FCIdump is needed": https://github.com/molpro/fcidump/issues/1
-// The write path (FCIdump::write / writeIntegral) existed long before this test, but every
-// previous test constructed the object from an *existing* file first. This test covers the
-// pure-write use case that the 2015 issue asked for: no input file at all, just parameters
-// and integrals, then read the result back.
 TEST(testFCIdump, pureWrite) {
   using ::testing::Pointwise;
   using ::testing::Eq;
