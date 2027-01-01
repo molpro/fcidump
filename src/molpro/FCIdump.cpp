@@ -6,11 +6,16 @@
 #endif
 #endif
 #include "molpro/FCIdump.h"
+#include <cstdio>
+#include <cstdlib>
+#include <iomanip>
 #include <iostream>
 #include <fstream>
 #include <istream>
 #include <sstream>
 #include <stdexcept>
+#include <sys/stat.h>
+#include <unistd.h>
 #ifdef EXTERN_OSTREAM_COUT
 #define XOUT EXTERN_OSTREAM_COUT
 extern std::ostream& XOUT;
@@ -92,11 +97,23 @@ std::vector<std::string> molpro::FCIdump::parameter(const std::string& key,
     posNext = namelistData.find(',', pos) + 1;
     answer.push_back(namelistData.substr(pos, posNext - pos - 1));
   }
+  // the last entry of the namelist is followed by an extra comma
+  if (answer.size() > 1 && answer.back().empty()) answer.pop_back();
   return answer;
 }
 
 void molpro::FCIdump::addParameter(const std::string& key, const std::vector<std::string>& values) {
 //  XOUT << "molpro::FCIdump::addParameter namelistData originally "<<namelistData<<std::endl;
+  // remove any existing values
+  const std::string marker = "," + key + "=";
+  size_t start;
+  while ((start = namelistData.find(marker)) != std::string::npos) {
+    size_t end = namelistData.find('=', start + marker.size());
+    end = (end == std::string::npos) ? namelistData.size() : namelistData.rfind(',', end) + 1;
+    if (end < start + marker.size()) end = start + marker.size();
+    namelistData.erase(start + 1, end - start - 1);
+  }
+  if (values.empty()) return;
   namelistData.erase(0, 1);
   for (auto s = values.rbegin(); s != values.rend(); s++)
     namelistData.insert(0, (*s) + ",");
@@ -116,7 +133,7 @@ void molpro::FCIdump::addParameter(const std::string& key, const std::vector<dou
   std::vector<std::string> valuess;
   for (const auto& v : values) {
     std::ostringstream ss;
-    ss << v;
+    ss << std::setprecision(17) << v;
     valuess.push_back(ss.str());
   }
   addParameter(key, valuess);
@@ -132,6 +149,8 @@ void molpro::FCIdump::addParameter(const std::string& key, const double& value) 
 }
 
 void molpro::FCIdump::rewind() const {
+  if (stream.is_open()) stream.close();
+  stream.clear();
   stream.open(_fileName.c_str());
   std::string ss;
   while (stream >> ss && ss != "&END" && ss != "/");
@@ -141,7 +160,13 @@ void molpro::FCIdump::rewind() const {
   orbital_symmetries.clear();
   orbital_offsets.clear();
   size_t count = 0;
-  for (const auto& s : parameter("ORBSYM")) {
+  auto symmetries = parameter("ORBSYM", std::vector<int>());
+  if (symmetries.empty()) { // no symmetry information: all orbitals in the first symmetry
+    const auto norb = parameter("NORB").at(0);
+    if (norb > 0) symmetries.assign(norb, 1);
+  }
+  for (const auto& s : symmetries) {
+    if (s < 1 || s > 8) throw std::runtime_error("FCIdump: ORBSYM values must be between 1 and 8");
     orbital_offsets.push_back(orbital_numbers[s - 1].size());
     orbital_numbers[s - 1].push_back(++count);
     orbital_symmetries.push_back(s - 1);
@@ -165,12 +190,43 @@ void molpro::FCIdump::rewind() const {
   currentState = states.begin();
 }
 
-#include <iomanip>
+static bool sameFile(const std::string& a, const std::string& b) {
+  struct stat sa, sb;
+  return stat(a.c_str(), &sa) == 0 && stat(b.c_str(), &sb) == 0 && sa.st_dev == sb.st_dev && sa.st_ino == sb.st_ino;
+}
+
+// create an empty, uniquely named file alongside target, with the same permissions; empty result on failure
+static std::string temporaryFile(const std::string& target) {
+  std::string name = target + ".XXXXXX";
+  const int fd = mkstemp(&name[0]);
+  if (fd < 0) return "";
+  struct stat status;
+  if (stat(target.c_str(), &status) == 0) fchmod(fd, status.st_mode & 07777);
+  close(fd);
+  return name;
+}
+
 bool molpro::FCIdump::write(std::string filename, fileType type, bool integrals) {
-  outputStream.open((filename == "" ? this->_fileName : filename).c_str());
-  if ((outputStream.rdstate() & std::ifstream::failbit) != 0) {
+  if (filename.empty()) filename = _fileName;
+  if (outputStream.is_open()) outputStream.close();
+  outputStream.clear();
+  rewind(); // before opening the output, so that an exception leaves it untouched
+
+  // If the integrals are to be copied onto the file they come from, write to a temporary file
+  // and rename it at the end, so that the source is not truncated before it has been read
+  const bool inPlace = integrals && sameFile(filename, _fileName);
+  std::string target = filename;
+  std::string output = filename;
+  if (inPlace) {
+    char* resolved = realpath(filename.c_str(), nullptr); // replace the file, not a symbolic link to it
+    if (resolved != nullptr) target = resolved;
+    std::free(resolved);
+    output = temporaryFile(target);
+  }
+  if (!output.empty()) outputStream.open(output.c_str());
+  if (!outputStream.is_open()) {
     XOUT << "molpro::FCIdump::write failed to open " << filename << std::endl;
-    outputStream.close();
+    if (inPlace && !output.empty()) std::remove(output.c_str());
     return false;
   }
   outputStream << "&FCI" << std::endl;
@@ -187,14 +243,22 @@ bool molpro::FCIdump::write(std::string filename, fileType type, bool integrals)
   }
   outputStream << "/" << std::endl;
   outputStream << std::scientific << std::setprecision(15);
-  rewind();
   if (integrals) {
     int i, j, k, l;
     double value;
     while (nextIntegral(i, j, k, l, value) != endOfFile)
       writeIntegral(i, j, k, l, value);
   }
-  return true;
+  if (inPlace) {
+    outputStream.close();
+    if (outputStream.fail() || std::rename(output.c_str(), target.c_str()) != 0) {
+      XOUT << "molpro::FCIdump::write failed to replace " << filename << std::endl;
+      std::remove(output.c_str());
+      return false;
+    }
+    outputStream.open(target.c_str(), std::ios::app); // ready for further writeIntegral() calls
+  }
+  return outputStream.good();
 }
 
 #include <stdint.h>

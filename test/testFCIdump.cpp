@@ -4,6 +4,7 @@
 #include <vector>
 #include <cstdio>
 #include <fstream>
+#include <sstream>
 
 #include "molpro/FCIdump.h"
 
@@ -153,4 +154,132 @@ TEST(testFCIdump, pureWrite) {
     }
   }
   remove(dumpname.c_str());
+}
+
+static int countIntegrals(const molpro::FCIdump& dump) {
+  int i, j, k, l, n = 0;
+  double value;
+  dump.rewind();
+  while (dump.nextIntegral(i, j, k, l, value) != molpro::FCIdump::endOfFile)
+    ++n;
+  return n;
+}
+
+static std::string contents(const std::string& filename) {
+  std::ifstream s(filename.c_str());
+  std::stringstream result;
+  result << s.rdbuf();
+  return result.str();
+}
+
+static void makeDump(const std::string& filename) {
+  molpro::FCIdump dump;
+  dump.addParameter("NORB", 2);
+  dump.addParameter("ORBSYM", std::vector<int>{1, 1});
+  dump.write(filename);
+  dump.writeIntegral(1, 1, 1, 1, 0.5);
+  dump.writeIntegral(0, 0, 0, 0, 1.0);
+}
+
+TEST(testFCIdumpWrite, overwriteKeepsIntegrals) {
+  std::string name("testFCIdump_overwrite.fcidump");
+  makeDump(name);
+  for (const auto& target : {std::string(), name, "./" + name}) {
+    {
+      molpro::FCIdump dump(name, true);
+      ASSERT_TRUE(dump.write(target));
+    }
+    ASSERT_EQ(countIntegrals(molpro::FCIdump(name, true)), 2) << "target: " << target;
+  }
+  std::remove(name.c_str());
+}
+
+TEST(testFCIdumpWrite, appendAfterOverwrite) {
+  std::string name("testFCIdump_append.fcidump");
+  makeDump(name);
+  {
+    molpro::FCIdump dump(name, true);
+    ASSERT_TRUE(dump.write());
+    dump.writeIntegral(2, 2, 0, 0, 2.0);
+  }
+  ASSERT_EQ(countIntegrals(molpro::FCIdump(name, true)), 3);
+  std::remove(name.c_str());
+}
+
+TEST(testFCIdumpWrite, missingOrbsym) {
+  std::string name("testFCIdump_noorbsym.fcidump");
+  molpro::FCIdump dump;
+  dump.addParameter("NORB", 3);
+  ASSERT_TRUE(dump.write(name));
+  for (int orbital = 1; orbital <= 3; ++orbital) {
+    EXPECT_EQ(dump.orbital_symmetry(orbital), 0);
+    EXPECT_EQ(dump.orbital_offset(orbital), orbital - 1);
+  }
+  std::remove(name.c_str());
+}
+
+TEST(testFCIdumpWrite, orbsymLast) {
+  std::string name("testFCIdump_orbsymlast.fcidump");
+  std::ofstream(name.c_str()) << "&FCI NORB=2,\n ORBSYM=1,2,\n &END\n 1.0 0 0 0 0\n";
+  molpro::FCIdump dump(name, true);
+  EXPECT_EQ(dump.parameter("ORBSYM"), (std::vector<int>{1, 2}));
+  EXPECT_EQ(countIntegrals(dump), 1);
+  std::remove(name.c_str());
+}
+
+TEST(testFCIdumpWrite, invalidOrbsymLeavesFileAlone) {
+  std::string name("testFCIdump_badorbsym.fcidump");
+  makeDump(name);
+  const auto before = contents(name);
+  molpro::FCIdump dump(name, true);
+  dump.addParameter("ORBSYM", std::vector<int>{1, 9});
+  EXPECT_THROW(dump.write(), std::runtime_error);
+  EXPECT_EQ(contents(name), before);
+  std::remove(name.c_str());
+}
+
+TEST(testFCIdumpWrite, writeTwice) {
+  std::string first("testFCIdump_first.fcidump"), second("testFCIdump_second.fcidump");
+  molpro::FCIdump dump;
+  dump.addParameter("ORBSYM", std::vector<int>{1});
+  ASSERT_TRUE(dump.write(first));
+  ASSERT_TRUE(dump.write(second));
+  EXPECT_EQ(contents(first), contents(second));
+  std::remove(first.c_str());
+  std::remove(second.c_str());
+}
+
+TEST(testFCIdumpWrite, replaceParameter) {
+  molpro::FCIdump dump;
+  dump.addParameter("NELEC", 2);
+  dump.addParameter("ORBSYM", std::vector<int>{1, 1});
+  dump.addParameter("NORB", 2);
+  dump.addParameter("NELEC", 4);
+  dump.addParameter("ORBSYM", std::vector<int>{1, 2});
+  EXPECT_EQ(dump.data(), ",ORBSYM=1,2,NELEC=4,NORB=2,");
+}
+
+TEST(testFCIdumpWrite, realParameterPrecision) {
+  std::string name("testFCIdump_precision.fcidump");
+  const std::vector<double> values{1.23456789012345678, -1.0 / 3.0};
+  {
+    molpro::FCIdump dump;
+    dump.addParameter("ORBSYM", std::vector<int>{1});
+    dump.addParameter("ECORE", values);
+    ASSERT_TRUE(dump.write(name));
+  }
+  EXPECT_EQ(molpro::FCIdump(name, true).parameter("ECORE", std::vector<double>{}), values);
+  std::remove(name.c_str());
+}
+
+TEST(testFCIdumpWrite, rewindBeforeEnd) {
+  std::string name("testFCIdump_rewind.fcidump");
+  makeDump(name);
+  molpro::FCIdump dump(name, true);
+  int i, j, k, l;
+  double value;
+  dump.rewind();
+  dump.nextIntegral(i, j, k, l, value);
+  EXPECT_EQ(countIntegrals(dump), 2);
+  std::remove(name.c_str());
 }
