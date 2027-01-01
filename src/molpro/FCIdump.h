@@ -222,20 +222,29 @@ class FCIdump {
    * @param orbital The index of the orbital, counting from 1
    * @return The symmetry, in the range 0-7
    */
-  off_t orbital_symmetry(int orbital) const { return orbital_symmetries[orbital - 1]; }
+  off_t orbital_symmetry(int orbital) const {
+    if (states.empty()) rewind();
+    return orbital_symmetries[orbital - 1];
+  }
   /*!
    * @brief Get the number of previous orbitals of the same symmetry
    * @param orbital The index of the orbital, counting from 1
    * @return The offset
    */
-  off_t orbital_offset(int orbital) const { return orbital_offsets[orbital - 1]; }
+  off_t orbital_offset(int orbital) const {
+    if (states.empty()) rewind();
+    return orbital_offsets[orbital - 1];
+  }
   /*!
    * @brief Get the orbital number for a given symmetry and offset
    * @param symmetry The symmetry of the orbital, in the range 0-7
    * @param offset The offset of the orbital in its symmetry
    * @return The index of the orbital, counting from 1
    */
-  int orbital_number(off_t symmetry, off_t offset) const { return orbital_numbers[symmetry][offset]; }
+  int orbital_number(off_t symmetry, off_t offset) const {
+    if (states.empty()) rewind();
+    return orbital_numbers[symmetry][offset];
+  }
 
  private:
   std::string _fileName;
@@ -267,8 +276,9 @@ void FCIdumpInitialise(const char* filename);
  * \brief C binding of FCIdump:  Obtain a string namelist parameter from the FCIDUMP data.
  * \param key The name of the parameter
  * \param value  The result as a char* (arrays not supported). If not present in the FCIDUMP, value is not overwritten, i.e. value serves as a default
+ * \param n The size of the value buffer; a longer result is truncated to n-1 characters
  */
-void FCIdumpParameterS(const char* key, char* value);
+void FCIdumpParameterS(const char* key, char* value, int n);
 /*!
  * \brief C binding of FCIdump:  Obtain an integer namelist parameter from the FCIDUMP data.
  * \param key The name of the parameter

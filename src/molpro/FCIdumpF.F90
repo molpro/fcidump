@@ -7,10 +7,11 @@ MODULE FCIdumpF
    USE iso_c_binding, ONLY: C_CHAR, C_NULL_CHAR
    CHARACTER(kind=C_CHAR), DIMENSION(*), INTENT(IN) :: filename
   END SUBROUTINE FCIdumpInitialiseC
-  SUBROUTINE FCIdumpParameterS(key, values) BIND(C,name="FCIdumpParameterS")
+  SUBROUTINE FCIdumpParameterS(key, values, n) BIND(C,name="FCIdumpParameterS")
    USE iso_c_binding, ONLY: C_CHAR, C_NULL_CHAR, C_INT
    CHARACTER(kind=C_CHAR), DIMENSION(*), INTENT(IN) :: key
    CHARACTER(kind=C_CHAR), DIMENSION(*) :: values
+   INTEGER(kind=C_INT), VALUE :: n
   END SUBROUTINE FCIdumpParameterS
   SUBROUTINE FCIdumpParameterI(key, values, n) BIND(C,name="FCIdumpParameterI")
    USE iso_c_binding, ONLY: C_CHAR, C_NULL_CHAR, C_INT
@@ -78,15 +79,11 @@ CONTAINS
   CHARACTER(*), INTENT(in) :: key
   CHARACTER(*), INTENT(inout) :: valu
   CHARACTER(kind=C_Char,len=1024) :: c_key
-  CHARACTER(kind=C_CHAR, LEN=LEN(valu)) :: c_values
-  INTEGER :: i
+  CHARACTER(kind=C_CHAR, LEN=LEN(valu)+1) :: c_values
   c_key=TRIM(key)//C_NULL_CHAR
   c_values = TRIM(valu)//C_NULL_CHAR
-  CALL FCIDumpParameterS(c_key,c_values);
-  DO i=1,LEN(valu)
-   IF (c_values(i:i) .EQ. C_NULL_CHAR) EXIT
-   valu(i:i) = c_values(i:i)
-  END DO
+  CALL FCIDumpParameterS(c_key,c_values,INT(LEN(c_values),kind=C_INT))
+  valu = c_values(1:INDEX(c_values,C_NULL_CHAR)-1)
  END SUBROUTINE FCIdumpFParameterS
 
 !> \brief F90 binding of FCIdump:  Obtain an integer namelist parameter from the FCIDUMP data.
