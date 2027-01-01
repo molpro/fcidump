@@ -331,3 +331,104 @@ TEST(testFCIdumpRead, lowercaseHeader) {
   EXPECT_EQ(dump.parameter("norb"), std::vector<int>{3});
   std::remove(name.c_str());
 }
+
+TEST(testFCIdumpRead, quotedStrings) {
+  std::string name("testFCIdump_quoted.fcidump");
+  std::ofstream(name.c_str()) << "&FCI NORB=1, TITLE = 'a / b, c=d &END', NAMES='x y','it''s',\n"
+                                 " OTHER=\"double quoted\", NELEC=2,\n &END\n 1.0 1 1 0 0\n";
+  molpro::FCIdump dump(name, true);
+  const std::vector<std::string> none;
+  EXPECT_EQ(dump.parameter("TITLE", none), std::vector<std::string>{"a / b, c=d &END"});
+  EXPECT_EQ(dump.parameter("NAMES", none), (std::vector<std::string>{"x y", "it's"}));
+  EXPECT_EQ(dump.parameter("OTHER", none), std::vector<std::string>{"double quoted"});
+  EXPECT_EQ(dump.parameter("NELEC"), std::vector<int>{2});
+  EXPECT_EQ(countIntegrals(dump), 1);
+  std::remove(name.c_str());
+}
+
+TEST(testFCIdumpRead, apostropheInUnquotedValue) {
+  std::string name("testFCIdump_apostrophe.fcidump");
+  std::ofstream(name.c_str()) << "&FCI TITLE=Peter's, SIZE=5'', NORB=1,\n &END\n 1.0 1 1 0 0\n";
+  molpro::FCIdump dump(name, true);
+  EXPECT_EQ(dump.parameter("TITLE", std::vector<std::string>{}), std::vector<std::string>{"Peter's"});
+  EXPECT_EQ(countIntegrals(dump), 1);
+  std::remove(name.c_str());
+}
+
+TEST(testFCIdumpRead, unterminatedString) {
+  std::string name("testFCIdump_unterminated.fcidump");
+  std::ofstream(name.c_str()) << "&FCI TITLE='oops, NORB=1,\n &END\n 1.0 1 1 0 0\n";
+  EXPECT_THROW(molpro::FCIdump(name, true), std::runtime_error);
+  std::remove(name.c_str());
+}
+
+TEST(testFCIdumpWrite, stringRoundTrip) {
+  std::string name("testFCIdump_strings.fcidump");
+  const std::vector<std::string> values{"water molecule", "it's", "a,b=c / &END", ""};
+  {
+    molpro::FCIdump dump;
+    dump.addParameter("ORBSYM", 1);
+    dump.addParameter("TITLE", values);
+    dump.addParameter("TITLE", values); // replacement must not be confused by the contents
+    dump.addParameter("NELEC", 2);
+    ASSERT_TRUE(dump.write(name));
+  }
+  EXPECT_NE(contents(name).find("'water molecule','it''s','a,b=c / &END',''"), std::string::npos);
+  molpro::FCIdump dump(name, true);
+  EXPECT_EQ(dump.parameter("TITLE", std::vector<std::string>{}), values);
+  EXPECT_EQ(dump.parameter("NELEC"), std::vector<int>{2});
+  std::remove(name.c_str());
+}
+
+TEST(testFCIdumpWrite, integralPrecision) {
+  std::string name("testFCIdump_exact.fcidump");
+  const std::vector<double> values{0.1 + 0.2, -1.0 / 3.0, 2.0 / 7.0 * 1e-9};
+  {
+    molpro::FCIdump dump;
+    dump.addParameter("ORBSYM", 1);
+    ASSERT_TRUE(dump.write(name));
+    for (const auto& v : values)
+      dump.writeIntegral(1, 1, 0, 0, v);
+  }
+  molpro::FCIdump dump(name, true);
+  int i, j, k, l;
+  double value;
+  dump.rewind();
+  for (const auto& v : values) {
+    dump.nextIntegral(i, j, k, l, value);
+    EXPECT_EQ(value, v);
+  }
+  std::remove(name.c_str());
+}
+
+TEST(testFCIdumpC, roundTrip) {
+  const char* name = "testFCIdump_c.fcidump";
+  const int orbsym[] = {1, 2};
+  const double ecore[] = {1.5};
+  FCIdumpInitialise("");
+  FCIdumpAddParameterI("ORBSYM", orbsym, 2);
+  FCIdumpAddParameterF("ECORE", ecore, 1);
+  FCIdumpAddParameterS("TITLE", "two words");
+  ASSERT_EQ(FCIdumpWrite(name, 0), 1);
+  FCIdumpWriteIntegral(2, 1, 0, 0, 0.25);
+
+  FCIdumpInitialise(name);
+  int symmetries[] = {0, 0};
+  FCIdumpParameterI("ORBSYM", symmetries, 2);
+  EXPECT_EQ(symmetries[0], 1);
+  EXPECT_EQ(symmetries[1], 2);
+  double real[] = {0};
+  FCIdumpParameterF("ECORE", real, 1);
+  EXPECT_EQ(real[0], 1.5);
+  char title[32] = "";
+  FCIdumpParameterS("TITLE", title, sizeof(title));
+  EXPECT_STREQ(title, "two words");
+  int i, j, k, l;
+  double value;
+  FCIdumpRewind();
+  FCIdumpNextIntegral(&i, &j, &k, &l, &value);
+  EXPECT_EQ(std::vector<int>({i, j, k, l}), std::vector<int>({2, 1, 0, 0}));
+  EXPECT_EQ(value, 0.25);
+  EXPECT_EQ(FCIdumpNextIntegral(&i, &j, &k, &l, &value), molpro::FCIdump::endOfFile);
+  std::remove(name);
+}

@@ -13,6 +13,7 @@
 #include <iostream>
 #include <fstream>
 #include <istream>
+#include <memory>
 #include <sstream>
 #include <stdexcept>
 #include <sys/stat.h>
@@ -32,9 +33,80 @@ static std::string upper(std::string s) {
 
 static bool endOfNamelist(const std::string& word) { return word == "/" || upper(word) == "&END"; }
 
+// A quote starts a character string only at the start of a value; elsewhere it is an ordinary character
+static bool opensString(char c, char previous) {
+  return (c == '\'' || c == '"') && (previous == '=' || previous == ',');
+}
+
+// Read the next word of a namelist, keeping white space that is inside a character string.
+// previous is the last character of the preceding words, and quote is left non-zero if a string is not terminated
+static bool nextWord(std::istream& s, std::string& word, char& previous, char& quote) {
+  word.clear();
+  char c, closed = 0; // closed: the quote that has just ended a string
+  while (s.get(c)) {
+    const char justClosed = closed;
+    closed = 0;
+    if (quote != 0) {
+      if (c == quote) { // a doubled quote closes the string and immediately reopens it
+        closed = c;
+        quote = 0;
+      }
+      if (c != '\n' && c != '\r') word += c;
+    } else if (std::isspace(static_cast<unsigned char>(c))) {
+      if (!word.empty()) return true;
+      continue;
+    } else {
+      if (opensString(c, previous) || c == justClosed) quote = c;
+      word += c;
+    }
+    previous = c;
+  }
+  return !word.empty();
+}
+
+// A copy of the namelist with the contents of character strings blanked out, for finding delimiters
+static std::string mask(std::string namelist) {
+  char quote = 0, previous = 0, closed = 0;
+  for (auto& c : namelist) {
+    const char original = c;
+    const char justClosed = closed;
+    closed = 0;
+    if (quote != 0) {
+      if (c == quote) {
+        closed = c;
+        quote = 0;
+      } else
+        c = '_';
+    } else if (opensString(c, previous) || c == justClosed)
+      quote = c;
+    previous = original;
+  }
+  return namelist;
+}
+
+static std::string quoted(const std::string& value) {
+  std::string result = "'";
+  for (const auto& c : value) {
+    result += c;
+    if (c == '\'') result += c;
+  }
+  return result + "'";
+}
+
+static std::string unquoted(const std::string& value) {
+  if (value.size() < 2 || (value.front() != '\'' && value.front() != '"') || value.back() != value.front())
+    return value;
+  std::string result;
+  for (size_t i = 1; i + 1 < value.size(); ++i) {
+    result += value[i];
+    if (value[i] == value.front() && value[i + 1] == value.front()) ++i;
+  }
+  return result;
+}
+
 // position of ",key=" in the namelist
 static size_t findKey(const std::string& namelist, const std::string& key) {
-  return upper(namelist).find(upper("," + key + "="));
+  return upper(mask(namelist)).find(upper("," + key + "="));
 }
 
 molpro::FCIdump::FCIdump(std::string filename, bool old)
@@ -52,8 +124,10 @@ molpro::FCIdump::FCIdump(std::string filename, bool old)
     std::string ss;
     s >> ss;
     namelistData = ","; // forget the first word of namelist
-    while (s >> ss && !endOfNamelist(ss))
+    char previous = ',', quote = 0;
+    while (nextWord(s, ss, previous, quote) && !endOfNamelist(ss))
       namelistData.append(ss);
+    if (quote != 0) throw std::runtime_error("FCIdump: unterminated character string in " + _fileName);
   }
   namelistData.append(",DUMMY_KEY=,"); // dummy entry at end to simplify parsing
 //  XOUT <<"namelistData=" <<namelistData <<std::endl;
@@ -100,26 +174,36 @@ std::vector<std::string> molpro::FCIdump::parameter(const std::string& key,
   std::vector<std::string> answer;
   size_t pos = findKey(namelistData, key);
   if (pos == std::string::npos) return def;
-  pos = namelistData.find('=', pos) + 1;
-  size_t pose = namelistData.find('=', pos);
-  pose = namelistData.find_last_of(',', pose) + 1;
+  const auto masked = mask(namelistData);
+  pos = masked.find('=', pos) + 1;
+  size_t pose = masked.find('=', pos);
+  pose = masked.find_last_of(',', pose) + 1;
   for (size_t posNext = pos; posNext < pose; pos = posNext) {
-    posNext = namelistData.find(',', pos) + 1;
+    posNext = masked.find(',', pos) + 1;
     answer.push_back(namelistData.substr(pos, posNext - pos - 1));
   }
   // the last entry of the namelist is followed by an extra comma
   if (answer.size() > 1 && answer.back().empty()) answer.pop_back();
+  for (auto& value : answer)
+    value = unquoted(value);
   return answer;
 }
 
 void molpro::FCIdump::addParameter(const std::string& key, const std::vector<std::string>& values) {
+  std::vector<std::string> strings;
+  for (const auto& v : values)
+    strings.push_back(quoted(v));
+  setParameter(key, strings);
+}
+void molpro::FCIdump::setParameter(const std::string& key, const std::vector<std::string>& values) {
 //  XOUT << "molpro::FCIdump::addParameter namelistData originally "<<namelistData<<std::endl;
   // remove any existing values
   const size_t length = key.size() + 2; // of ",key="
   size_t start;
   while ((start = findKey(namelistData, key)) != std::string::npos) {
-    size_t end = namelistData.find('=', start + length);
-    end = (end == std::string::npos) ? namelistData.size() : namelistData.rfind(',', end) + 1;
+    const auto masked = mask(namelistData);
+    size_t end = masked.find('=', start + length);
+    end = (end == std::string::npos) ? masked.size() : masked.rfind(',', end) + 1;
     if (end < start + length) end = start + length;
     namelistData.erase(start + 1, end - start - 1);
   }
@@ -137,7 +221,7 @@ void molpro::FCIdump::addParameter(const std::string& key, const std::vector<int
     ss << v;
     valuess.push_back(ss.str());
   }
-  addParameter(key, valuess);
+  setParameter(key, valuess);
 }
 void molpro::FCIdump::addParameter(const std::string& key, const std::vector<double>& values) {
   std::vector<std::string> valuess;
@@ -146,7 +230,7 @@ void molpro::FCIdump::addParameter(const std::string& key, const std::vector<dou
     ss << std::setprecision(17) << v;
     valuess.push_back(ss.str());
   }
-  addParameter(key, valuess);
+  setParameter(key, valuess);
 }
 void molpro::FCIdump::addParameter(const std::string& key, const std::string& value) {
   addParameter(key, std::vector<std::string>(1, value));
@@ -163,7 +247,8 @@ void molpro::FCIdump::rewind() const {
   stream.clear();
   stream.open(_fileName.c_str());
   std::string ss;
-  while (stream >> ss && !endOfNamelist(ss));
+  char previous = ',', quote = 0;
+  while (nextWord(stream, ss, previous, quote) && !endOfNamelist(ss));
   uhf = parameter("IUHF").at(0) != 0;
   orbital_numbers.clear();
   orbital_numbers.resize(8);
@@ -241,18 +326,18 @@ bool molpro::FCIdump::write(std::string filename, fileType type, bool integrals)
   }
   outputStream << "&FCI" << std::endl;
   size_t pos = 0;
-  while ((pos = namelistData.find('=', pos)) != std::string::npos) {
-    std::string key = namelistData.substr(0, pos);
-    size_t pose = namelistData.find('=', pos + 1);
-    pose = namelistData.find_last_of(',', pose) + 1;
-    while (namelistData.substr(pose - 2, 1) == ",") pose--;
-    pos = namelistData.find_last_of(',', pos) + 1;
-    if (namelistData.substr(pos, pose - pos).find("DUMMY_KEY") == std::string::npos)
+  const auto masked = mask(namelistData);
+  while ((pos = masked.find('=', pos)) != std::string::npos) {
+    size_t pose = masked.find('=', pos + 1);
+    pose = masked.find_last_of(',', pose) + 1;
+    while (masked.substr(pose - 2, 1) == ",") pose--;
+    pos = masked.find_last_of(',', pos) + 1;
+    if (masked.substr(pos, pose - pos).find("DUMMY_KEY") == std::string::npos)
       outputStream << " " << namelistData.substr(pos, pose - pos) << std::endl;
     pos = pose;
   }
   outputStream << "/" << std::endl;
-  outputStream << std::scientific << std::setprecision(15);
+  outputStream << std::scientific << std::setprecision(16); // 17 significant digits, which is exact
   if (integrals) {
     int i, j, k, l;
     double value;
@@ -346,11 +431,12 @@ molpro::FCIdump::integralType molpro::FCIdump::nextIntegral(unsigned int& symi,
   return result;
 }
 
-molpro::FCIdump* dump;
+static std::unique_ptr<molpro::FCIdump> dump;
 
 void FCIdumpInitialise(const char* filename) {
 //  printf("Initialise FCIDUMP from file %s\n",filename);
-  dump = new molpro::FCIdump(std::string(filename));
+  dump.reset(); // close any previous file before opening the new one
+  dump.reset(new molpro::FCIdump(std::string(filename)));
 }
 
 #include <cstring>
