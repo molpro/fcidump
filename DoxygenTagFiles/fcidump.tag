@@ -106,13 +106,6 @@
       <anchor>a89fad2dfa1e2eb7ac885881efb6a6ffe</anchor>
       <arglist>(int i, int j, int k, int l, double valu)</arglist>
     </member>
-    <member kind="variable">
-      <type>molpro::FCIdump *</type>
-      <name>dump</name>
-      <anchorfile>FCIdump_8cpp.html</anchorfile>
-      <anchor>a2643fd2f8c8bc668d6403dbaeb6dd424</anchor>
-      <arglist></arglist>
-    </member>
   </compound>
   <compound kind="file">
     <name>FCIdump.h</name>
