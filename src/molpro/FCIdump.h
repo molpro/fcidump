@@ -129,7 +129,8 @@ class FCIdump {
    * \brief Write the object to an external file
    * \param filename The relative or absolute path name of the file
    * \param type The desired format of the file
-   * \param integrals If true, write out the integrals; otherwise leave the file open and positioned ready to write integrals later
+   * \param integrals If true, write out the integrals; otherwise leave the file open and positioned ready to write integrals later.
+   * If false and the file is the one the object was constructed from, its existing integrals are discarded.
    * \return true if OK, false if not
    */
   bool write(std::string filename = "", fileType type = FileFormatted, bool integrals = true);
